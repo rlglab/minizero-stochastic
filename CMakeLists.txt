@@ -22,6 +22,7 @@ include_directories(${PROJECT_BINARY_DIR}/git_info)
 
 add_subdirectory(minizero)
 add_subdirectory(stochastic)
+add_subdirectory(stochastic/learner)
 
 string(TOLOWER "${PROJECT_NAME}_${GAME_TYPE}" EXE_FILE_NAME)
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME ${EXE_FILE_NAME})
