@@ -42,10 +42,10 @@ void STActor::afterNNEvaluation(const std::shared_ptr<NetworkOutput>& network_ou
                 getMCTS()->backup(node_path, alphazero_output->value_, env_transition.getReward());
             } else { // chance event from environment
                 getMCTS()->expand(leaf_node, calculateAlphaZeroChanceEvent(env_transition));
-                getMCTS()->backup(mcts_search_data_.node_path_, leaf_node->getValue(), env_transition.getReward());
+                getMCTS()->backup(node_path, node_path[node_path.size() - 2]->getValue() - env_transition.getReward(), env_transition.getReward()); // TODO
             }
         } else {
-            getMCTS()->backup(node_path, env_transition.getEvalScore(), env_transition.getReward());
+            getMCTS()->backup(node_path, 0, env_transition.getReward()); // TODO
         }
     } else if (muzero_network_) {
         // TODO
