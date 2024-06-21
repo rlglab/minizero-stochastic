@@ -6,8 +6,8 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import numpy as np
-from minizero.minizero.network.py.create_network import create_network
-from minizero.tools.analysis import analysis
+from stochastic.st_create_network import create_network
+from tools.st_analysis import analysis
 
 
 def eprint(*args, **kwargs):
@@ -24,18 +24,21 @@ class MinizeroDadaLoader:
         # allocate memory
         self.sampled_index = np.zeros(py.get_batch_size() * 2, dtype=np.int32)
         self.features = np.zeros(py.get_batch_size() * py.get_nn_num_input_channels() * py.get_nn_input_channel_height() * py.get_nn_input_channel_width(), dtype=np.float32)
+        self.afterstate_features = np.zeros_like(self.features)
         self.loss_scale = np.zeros(py.get_batch_size(), dtype=np.float32)
         self.value_accumulator = np.ones(1) if py.get_nn_discrete_value_size() == 1 else np.arange(-int(py.get_nn_discrete_value_size() / 2), int(py.get_nn_discrete_value_size() / 2) + 1)
         if py.get_nn_type_name() == "alphazero":
             self.action_features = None
             self.policy = np.zeros(py.get_batch_size() * py.get_nn_action_size(), dtype=np.float32)
             self.value = np.zeros(py.get_batch_size() * py.get_nn_discrete_value_size(), dtype=np.float32)
+            self.afterstate_value = np.zeros_like(self.value)
             self.reward = None
         else:
             self.action_features = np.zeros(py.get_batch_size() * py.get_muzero_unrolling_step() * py.get_nn_num_action_feature_channels()
                                             * py.get_nn_hidden_channel_height() * py.get_nn_hidden_channel_width(), dtype=np.float32)
             self.policy = np.zeros(py.get_batch_size() * (py.get_muzero_unrolling_step() + 1) * py.get_nn_action_size(), dtype=np.float32)
             self.value = np.zeros(py.get_batch_size() * (py.get_muzero_unrolling_step() + 1) * py.get_nn_discrete_value_size(), dtype=np.float32)
+            self.afterstate_value = None
             self.reward = np.zeros(py.get_batch_size() * py.get_muzero_unrolling_step() * py.get_nn_discrete_value_size(), dtype=np.float32)
 
     def load_data(self, training_dir, start_iter, end_iter):
@@ -49,8 +52,9 @@ class MinizeroDadaLoader:
                 self.data_list.pop(0)
 
     def sample_data(self, device='cpu'):
-        self.data_loader.sample_data(self.features, self.action_features, self.policy, self.value, self.reward, self.loss_scale, self.sampled_index)
+        self.data_loader.sample_data(self.features, self.afterstate_features, self.action_features, self.policy, self.value, self.afterstate_value, self.reward, self.loss_scale, self.sampled_index)
         features = torch.FloatTensor(self.features).view(py.get_batch_size(), py.get_nn_num_input_channels(), py.get_nn_input_channel_height(), py.get_nn_input_channel_width()).to(device)
+        afterstate_features = torch.FloatTensor(self.afterstate_features).view_as(features).to(device)
         action_features = None if self.action_features is None else torch.FloatTensor(self.action_features).view(py.get_batch_size(),
                                                                                                                  -1,
                                                                                                                  py.get_nn_num_action_feature_channels(),
@@ -58,11 +62,12 @@ class MinizeroDadaLoader:
                                                                                                                  py.get_nn_hidden_channel_width()).to(device)
         policy = torch.FloatTensor(self.policy).view(py.get_batch_size(), -1, py.get_nn_action_size()).to(device)
         value = torch.FloatTensor(self.value).view(py.get_batch_size(), -1, py.get_nn_discrete_value_size()).to(device)
+        afterstate_value = torch.FloatTensor(self.afterstate_value).view_as(value).to(device)
         reward = None if self.reward is None else torch.FloatTensor(self.reward).view(py.get_batch_size(), -1, py.get_nn_discrete_value_size()).to(device)
         loss_scale = torch.FloatTensor(self.loss_scale / np.amax(self.loss_scale)).to(device)
         sampled_index = self.sampled_index
 
-        return features, action_features, policy, value, reward, loss_scale, sampled_index
+        return features, afterstate_features, action_features, policy, value, afterstate_value, reward, loss_scale, sampled_index
 
     def update_priority(self, sampled_index, batch_values):
         batch_values = (batch_values * self.value_accumulator).sum(axis=1)
@@ -93,10 +98,6 @@ class Model:
                                       py.get_nn_discrete_value_size(),
                                       py.get_nn_type_name())
         self.network.to(self.device)
-        # self.optimizer = optim.SGD(self.network.parameters(),
-        #                            lr=py.get_learning_rate(),
-        #                            momentum=py.get_momentum(),
-        #                            weight_decay=py.get_weight_decay())
         self.optimizer = optim.Adam(self.network.parameters(),
                                     lr=py.get_learning_rate(),
                                     weight_decay=py.get_weight_decay())
@@ -122,7 +123,7 @@ class Model:
         torch.jit.script(self.network.module).save(f"{training_dir}/model/weight_iter_{self.training_step}.pt")
 
 
-def calculate_loss(network_output, label_policy, label_value, label_reward, loss_scale):
+def calculate_loss(network_output, afterstate_network_output, label_policy, label_value, label_afterstate_value, label_reward, loss_scale):
     # policy
     if py.use_gumbel():
         loss_policy = (nn.functional.kl_div(nn.functional.log_softmax(network_output["policy_logit"], dim=1), label_policy, reduction='none').sum(dim=1) * loss_scale).mean()
@@ -135,12 +136,18 @@ def calculate_loss(network_output, label_policy, label_value, label_reward, loss
     else:
         loss_value = -((label_value * nn.functional.log_softmax(network_output["value_logit"], dim=1)).sum(dim=1) * loss_scale).mean()
 
+    # afterstate value
+    if py.get_nn_discrete_value_size() == 1:
+        loss_afterstate_value = (nn.functional.mse_loss(afterstate_network_output["afterstate_value"], label_afterstate_value, reduction='none') * loss_scale).mean()
+    else:
+        loss_afterstate_value = -((label_afterstate_value * nn.functional.log_softmax(afterstate_network_output["afterstate_value_logit"], dim=1)).sum(dim=1) * loss_scale).mean()
+
     # reward
     loss_reward = 0
     if label_reward is not None and "reward_logit" in network_output:
         loss_reward = -((label_reward * nn.functional.log_softmax(network_output["reward_logit"], dim=1)).sum(dim=1) * loss_scale).mean()
 
-    return loss_policy, loss_value, loss_reward
+    return loss_policy, loss_value, loss_afterstate_value, loss_reward
 
 
 def add_training_info(training_info, key, value):
@@ -166,17 +173,21 @@ def train(model, training_dir, data_loader, start_iter, end_iter):
     training_info = {}
     for i in range(1, py.get_training_step() + 1):
         model.optimizer.zero_grad()
-        features, action_features, label_policy, label_value, label_reward, loss_scale, sampled_index = data_loader.sample_data(model.device)
+        features, afterstate_features, action_features, label_policy, label_value, label_afterstate_value, label_reward, loss_scale, sampled_index = data_loader.sample_data(model.device)
 
         if py.get_nn_type_name() == "alphazero":
             network_output = model.network(features)
-            loss_policy, loss_value, _ = calculate_loss(network_output, label_policy[:, 0], label_value[:, 0], None, loss_scale)
-            loss = loss_policy + py.get_value_loss_scale() * loss_value
+            afterstate_network_output = model.network(afterstate_features)
+
+            loss_policy, loss_value, loss_afterstate_value, _ = calculate_loss(network_output, afterstate_network_output,
+                                                                               label_policy[:, 0], label_value[:, 0], label_afterstate_value[:, 0], None, loss_scale)
+            loss = loss_policy + py.get_value_loss_scale() * loss_value + py.get_value_loss_scale() * loss_afterstate_value
 
             # record training info
             add_training_info(training_info, 'loss_policy', loss_policy.item())
             add_training_info(training_info, 'accuracy_policy', calculate_accuracy(network_output["policy_logit"], label_policy[:, 0], py.get_batch_size()))
             add_training_info(training_info, 'loss_value', loss_value.item())
+            add_training_info(training_info, 'loss_afterstate_value', loss_afterstate_value.item())
         elif py.get_nn_type_name() == "muzero":
             network_output = model.network(features)
             batch_values = network_output['value'].to('cpu').detach().numpy()
