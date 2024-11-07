@@ -42,26 +42,15 @@ class STAlphaZeroNetwork(AlphaZeroNetwork):
         for residual_block in self.residual_blocks:
             x = residual_block(x)
 
-        # policy
-        policy_logit = self.policy(x)
-        policy = torch.softmax(policy_logit, dim=1)
+        policy = self.policy(x)
+        value = self.value(x)
+        afterstate_value = self.afterstate_value(x)
 
-        # value & afterstate_value
-        if self.discrete_value_size == 1:
-            value = self.value(x)
-            afterstate_value = self.afterstate_value(x)
-            return {"policy_logit": policy_logit,
-                    "policy": policy,
-                    "value": value,
-                    "afterstate_value": afterstate_value}
-        else:
-            value_logit = self.value(x)
-            value = torch.softmax(value_logit, dim=1)
-            afterstate_value_logit = self.afterstate_value(x)
-            afterstate_value = torch.softmax(afterstate_value_logit, dim=1)
-            return {"policy_logit": policy_logit,
-                    "policy": policy,
-                    "value_logit": value_logit,
-                    "value": value,
-                    "afterstate_value_logit": afterstate_value_logit,
-                    "afterstate_value": afterstate_value}
+        output = {}
+        output.update(self.process_softmax_output("policy", policy, True))
+        output.update(self.process_softmax_output("value", value, self.discrete_value_size > 1))
+        output.update(self.process_softmax_output("afterstate_value", afterstate_value, self.discrete_value_size > 1))
+        return output
+
+    def process_softmax_output(self, tag: str, output: torch.Tensor, softmax: bool):
+        return {tag + "_logit": output, tag: torch.softmax(output, dim=1)} if softmax else {tag: output}

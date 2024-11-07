@@ -1,7 +1,9 @@
 #include "st_actor_group.h"
+#include "st_configuration.h"
 #include "st_create_network.h"
 #include <algorithm>
 #include <memory>
+#include <string>
 #include <torch/cuda.h>
 
 namespace stochastic {
@@ -19,8 +21,28 @@ void STSlaveThread::doGPUJob()
         std::shared_ptr<STAlphaZeroNetwork> az_network = std::static_pointer_cast<STAlphaZeroNetwork>(network);
         if (az_network->getBatchSize() > 0) { getSharedData()->network_outputs_[id_] = az_network->forward(); }
     } else if (network->getNetworkTypeName() == "muzero" || network->getNetworkTypeName() == "muzero_atari") {
-        // TODO: MuZero
-        assert(false);
+        std::shared_ptr<STMuZeroNetwork> mz_network = std::static_pointer_cast<STMuZeroNetwork>(network);
+        if (mz_network->getInitialInputBatchSize() > 0) {
+            getSharedData()->network_outputs_[id_] = mz_network->initialInference();
+        } else if (mz_network->getRecurrentInputBatchSize() > 0) {
+            getSharedData()->network_outputs_[id_] = mz_network->recurrentInference();
+        }
+    }
+}
+
+void STActorGroup::handleCommand(const std::string& command_prefix, const std::string& command)
+{
+    if (command_prefix == "update_config") {
+        std::cerr << "[command] " << command << std::endl;
+        assert(command.find(" ") != std::string::npos);
+        config::ConfigureLoader cl;
+        stochastic::setConfiguration(cl);
+        if (!cl.loadFromString(command.substr(command.find(" ") + 1))) {
+            std::cerr << "Failed to load configuration string." << std::endl;
+            exit(0);
+        }
+    } else {
+        ActorGroup::handleCommand(command_prefix, command);
     }
 }
 
@@ -28,7 +50,7 @@ void STActorGroup::createActors()
 {
     assert(getSharedData()->networks_.size() > 0);
     std::shared_ptr<Network>& network = getSharedData()->networks_[0];
-    uint64_t tree_node_size = static_cast<uint64_t>(config::actor_num_simulation + 1) * std::max(network->getActionSize(), Environment().getMaxChanceEventSize());
+    uint64_t tree_node_size = static_cast<uint64_t>(config::actor_num_simulation + 1) * std::max(network->getActionSize(), Environment().getChanceEventSize());
     for (int i = 0; i < config::zero_num_parallel_games; ++i) {
         getSharedData()->actors_.emplace_back(std::make_shared<STActor>(tree_node_size));
         getSharedData()->actors_.back()->setNetwork(getSharedData()->networks_[i % getSharedData()->networks_.size()]);

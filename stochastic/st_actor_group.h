@@ -3,6 +3,7 @@
 #include "actor_group.h"
 #include "st_actor.h"
 #include <memory>
+#include <string>
 
 namespace stochastic {
 
@@ -20,6 +21,7 @@ public:
     STActorGroup() {}
 
 protected:
+    void handleCommand(const std::string& command_prefix, const std::string& command) override;
     void createNeuralNetworks() override;
     void createActors() override;
     std::shared_ptr<minizero::utils::BaseSlaveThread> newSlaveThread(int id) override { return std::make_shared<STSlaveThread>(id, shared_data_); }

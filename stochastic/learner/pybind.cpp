@@ -1,4 +1,4 @@
-#include "configuration.h"
+#include "st_configuration.h"
 #include "st_data_loader.h"
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
@@ -19,16 +19,16 @@ Environment& getEnvInstance()
 PYBIND11_MODULE(stochastic_py, m)
 {
     m.def("load_config_file", [](std::string file_name) {
-        minizero::env::setUpEnv();
-        minizero::config::ConfigureLoader cl;
-        minizero::config::setConfiguration(cl);
+        env::setUpEnv();
+        config::ConfigureLoader cl;
+        stochastic::setConfiguration(cl);
         bool success = cl.loadFromFile(file_name);
         if (success) { kEnvInstance = std::make_shared<Environment>(); }
         return success;
     });
     m.def("load_config_string", [](std::string conf_str) {
-        minizero::config::ConfigureLoader cl;
-        minizero::config::setConfiguration(cl);
+        config::ConfigureLoader cl;
+        stochastic::setConfiguration(cl);
         bool success = cl.loadFromString(conf_str);
         if (success) { kEnvInstance = std::make_shared<Environment>(); }
         return success;
@@ -45,6 +45,7 @@ PYBIND11_MODULE(stochastic_py, m)
     m.def("get_momentum", []() { return config::learner_momentum; });
     m.def("get_weight_decay", []() { return config::learner_weight_decay; });
     m.def("get_value_loss_scale", []() { return config::learner_value_loss_scale; });
+    m.def("get_event_loss_scale", []() { return stochastic::learner_event_loss_scale; });
     m.def("get_game_name", []() { return getEnvInstance().name(); });
     m.def("get_nn_num_input_channels", []() { return getEnvInstance().getNumInputChannels(); });
     m.def("get_nn_input_channel_height", []() { return getEnvInstance().getInputChannelHeight(); });
@@ -53,8 +54,10 @@ PYBIND11_MODULE(stochastic_py, m)
     m.def("get_nn_hidden_channel_height", []() { return getEnvInstance().getHiddenChannelHeight(); });
     m.def("get_nn_hidden_channel_width", []() { return getEnvInstance().getHiddenChannelWidth(); });
     m.def("get_nn_num_action_feature_channels", []() { return getEnvInstance().getNumActionFeatureChannels(); });
+    m.def("get_nn_num_chance_event_feature_channels", []() { return getEnvInstance().getNumChanceEventFeatureChannels(); });
     m.def("get_nn_num_blocks", []() { return config::nn_num_blocks; });
     m.def("get_nn_action_size", []() { return getEnvInstance().getPolicySize(); });
+    m.def("get_nn_chance_event_size", []() { return getEnvInstance().getChanceEventSize(); });
     m.def("get_nn_num_value_hidden_channels", []() { return config::nn_num_value_hidden_channels; });
     m.def("get_nn_discrete_value_size", []() { return kEnvInstance->getDiscreteValueSize(); });
     m.def("get_nn_type_name", []() { return config::nn_type_name; });
@@ -69,13 +72,11 @@ PYBIND11_MODULE(stochastic_py, m)
             },
             py::call_guard<py::gil_scoped_release>())
         .def(
-            "sample_data", [](stochastic::STDataLoader& data_loader, py::array_t<float>& features, py::array_t<float>& afterstate_features, py::array_t<float>& action_features, py::array_t<float>& policy, py::array_t<float>& value, py::array_t<float>& afterstate_value, py::array_t<float>& reward, py::array_t<float>& loss_scale, py::array_t<int>& sampled_index) {
+            "sample_data", [](stochastic::STDataLoader& data_loader, py::array_t<float>& features, py::array_t<float>& action_features, py::array_t<float>& policy, py::array_t<float>& value, py::array_t<float>& reward, py::array_t<float>& loss_scale, py::array_t<int>& sampled_index) {
                 data_loader.getSharedData()->getDataPtr()->features_ = static_cast<float*>(features.request().ptr);
-                data_loader.getSharedData()->getDataPtr()->afterstate_features_ = static_cast<float*>(afterstate_features.request().ptr);
                 data_loader.getSharedData()->getDataPtr()->action_features_ = static_cast<float*>(action_features.request().ptr);
                 data_loader.getSharedData()->getDataPtr()->policy_ = static_cast<float*>(policy.request().ptr);
                 data_loader.getSharedData()->getDataPtr()->value_ = static_cast<float*>(value.request().ptr);
-                data_loader.getSharedData()->getDataPtr()->afterstate_value_ = static_cast<float*>(afterstate_value.request().ptr);
                 data_loader.getSharedData()->getDataPtr()->reward_ = static_cast<float*>(reward.request().ptr);
                 data_loader.getSharedData()->getDataPtr()->loss_scale_ = static_cast<float*>(loss_scale.request().ptr);
                 data_loader.getSharedData()->getDataPtr()->sampled_index_ = static_cast<int*>(sampled_index.request().ptr);

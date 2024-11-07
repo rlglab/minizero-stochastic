@@ -1,4 +1,5 @@
 from .st_alphazero_network import STAlphaZeroNetwork
+from .st_muzero_network import STMuZeroNetwork
 
 
 def create_network(game_name="tietactoe",
@@ -13,6 +14,8 @@ def create_network(game_name="tietactoe",
                    action_size=9,
                    num_value_hidden_channels=256,
                    discrete_value_size=601,
+                   num_chance_event_feature_channels=1,
+                   chance_event_size=1,
                    network_type_name="alphazero"):
 
     network = None
@@ -29,9 +32,20 @@ def create_network(game_name="tietactoe",
                                      num_value_hidden_channels,
                                      discrete_value_size)
     elif network_type_name == "muzero":
-        # TODO: MuZero
-        assert False
-
+        network = STMuZeroNetwork(game_name,
+                                  num_input_channels,
+                                  input_channel_height,
+                                  input_channel_width,
+                                  num_hidden_channels,
+                                  hidden_channel_height,
+                                  hidden_channel_width,
+                                  num_action_feature_channels,
+                                  num_blocks,
+                                  action_size,
+                                  num_value_hidden_channels,
+                                  discrete_value_size,
+                                  num_chance_event_feature_channels,
+                                  chance_event_size)
     else:
         assert False
 

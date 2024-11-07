@@ -1,8 +1,8 @@
 #pragma once
 
-#include "muzero_network.h"
 #include "network.h"
 #include "st_alphazero_network.h"
+#include "st_muzero_network.h"
 #include <memory>
 #include <string>
 
@@ -18,8 +18,8 @@ inline std::shared_ptr<minizero::network::Network> createNetwork(const std::stri
         network = std::make_shared<STAlphaZeroNetwork>();
         std::dynamic_pointer_cast<STAlphaZeroNetwork>(network)->loadModel(nn_file_name, gpu_id);
     } else if (base_network.getNetworkTypeName() == "muzero" || base_network.getNetworkTypeName() == "muzero_atari") {
-        // TODO: MuZero
-        assert(false);
+        network = std::make_shared<STMuZeroNetwork>();
+        std::dynamic_pointer_cast<STMuZeroNetwork>(network)->loadModel(nn_file_name, gpu_id);
     } else {
         // should not be here
         assert(false);
