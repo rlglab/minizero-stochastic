@@ -16,12 +16,14 @@ def eprint(*args, **kwargs):
 
 class MinizeroDadaLoader:
     def __init__(self, conf_file_name):
-        self.conf_file_name = conf_file_name
-        self.data_loader = py.DataLoader(self.conf_file_name)
+        self.data_loader = py.DataLoader(conf_file_name)
         self.data_loader.initialize()
         self.data_list = []
 
         # allocate memory
+        self.sampled_index = np.zeros(py.get_batch_size() * 2, dtype=np.int32)
+        self.loss_scale = np.zeros(py.get_batch_size(), dtype=np.float32)
+        self.value_accumulator = np.ones(1) if py.get_nn_discrete_value_size() == 1 else np.arange(-int(py.get_nn_discrete_value_size() / 2), int(py.get_nn_discrete_value_size() / 2) + 1)
         if py.get_nn_type_name() == "alphazero":
             self.features = np.zeros(py.get_batch_size() * 2 * py.get_nn_num_input_channels() * py.get_nn_input_channel_height() * py.get_nn_input_channel_width(), dtype=np.float32)
             self.action_features = None
@@ -36,9 +38,6 @@ class MinizeroDadaLoader:
             self.policy = np.zeros(py.get_batch_size() * (py.get_muzero_unrolling_step() + 1) * py.get_nn_action_size(), dtype=np.float32)
             self.value = np.zeros(py.get_batch_size() * (py.get_muzero_unrolling_step() + 1) * py.get_nn_discrete_value_size(), dtype=np.float32)
             self.reward = np.zeros(py.get_batch_size() * py.get_muzero_unrolling_step() * py.get_nn_discrete_value_size(), dtype=np.float32)
-        self.sampled_index = np.zeros(py.get_batch_size() * 2, dtype=np.int32)
-        self.loss_scale = np.zeros(py.get_batch_size(), dtype=np.float32)
-        self.value_accumulator = np.ones(1) if py.get_nn_discrete_value_size() == 1 else np.arange(-int(py.get_nn_discrete_value_size() / 2), int(py.get_nn_discrete_value_size() / 2) + 1)
 
     def load_data(self, training_dir, start_iter, end_iter):
         for i in range(start_iter, end_iter + 1):
@@ -97,9 +96,19 @@ class Model:
                                       py.get_nn_chance_event_size(),
                                       py.get_nn_type_name())
         self.network.to(self.device)
-        self.optimizer = optim.Adam(self.network.parameters(),
-                                    lr=py.get_learning_rate(),
-                                    weight_decay=py.get_weight_decay())
+        if py.get_optimizer().lower() == "adam":
+            self.optimizer = optim.Adam(self.network.parameters(),
+                                        lr=py.get_learning_rate(),
+                                        weight_decay=py.get_weight_decay())
+        elif py.get_optimizer().lower() == "adamw":
+            self.optimizer = optim.AdamW(self.network.parameters(),
+                                         lr=py.get_learning_rate(),
+                                         weight_decay=py.get_weight_decay())
+        else:
+            self.optimizer = optim.SGD(self.network.parameters(),
+                                       lr=py.get_learning_rate(),
+                                       momentum=py.get_momentum(),
+                                       weight_decay=py.get_weight_decay())
         self.scheduler = optim.lr_scheduler.StepLR(self.optimizer, step_size=1000000, gamma=0.1)
 
         if model_file:
@@ -149,12 +158,12 @@ def calculate_loss(network_output, label_policy, label_value, label_chance, labe
 
     # reward
     loss_reward = 0
-    if "reward_logit" in network_output:
+    if label_reward is not None and "reward_logit" in network_output:
         loss_reward = -((label_reward * nn.functional.log_softmax(network_output["reward_logit"], dim=1)).sum(dim=1) * loss_scale).mean()
 
     # event
     loss_event = 0
-    if "event" in network_output:
+    if label_event is not None and "event" in network_output:
         loss_event = (nn.functional.mse_loss(network_output["event"], label_event, reduction='none').mean(dim=1) * loss_scale).mean()
 
     return loss_policy, loss_value, loss_chance, loss_afterstate_value, loss_reward, loss_event
