@@ -90,9 +90,7 @@ std::vector<MCTS::ActionCandidate> STActor::calculateAlphaZeroChanceEvent(const 
     for (Action event : env_transition.getLegalChanceEvents()) {
         chance_events.push_back(MCTS::ActionCandidate(event, env_transition.getChanceEventProbability(event), 0));
     }
-    sort(chance_events.begin(), chance_events.end(), [](const MCTS::ActionCandidate& lhs, const MCTS::ActionCandidate& rhs) {
-        return lhs.policy_ > rhs.policy_;
-    });
+    std::shuffle(chance_events.begin(), chance_events.end(), utils::Random::generator_);
     return chance_events;
 }
 
