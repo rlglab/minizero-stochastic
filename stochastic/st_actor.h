@@ -17,6 +17,7 @@ public:
         muzero_network_ = nullptr;
     }
 
+    void resetSearch() override;
     void beforeNNEvaluation() override;
     void afterNNEvaluation(const std::shared_ptr<minizero::network::NetworkOutput>& network_output) override;
 

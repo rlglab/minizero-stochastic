@@ -11,6 +11,12 @@ using namespace minizero;
 using namespace minizero::actor;
 using namespace minizero::network;
 
+void STActor::resetSearch()
+{
+    ZeroActor::resetSearch();
+    getMCTS()->getRootNode()->setAction(Action{});
+}
+
 void STActor::beforeNNEvaluation()
 {
     nn_evaluation_batch_id_ = -1;
@@ -98,7 +104,7 @@ std::vector<MCTS::ActionCandidate> STActor::calculateMuZeroChanceEvent(MCTSNode*
 {
     assert(muzero_network_);
     std::shared_ptr<STMuZeroNetworkOutput> muzero_output = std::static_pointer_cast<STMuZeroNetworkOutput>(network_output);
-    assert(muzero_output->chance_.size() == env_.getChanceEventSize());
+    assert(muzero_output->chance_.size() == static_cast<size_t>(env_.getChanceEventSize()));
     std::vector<MCTS::ActionCandidate> chance_events;
     for (size_t event_id = 0; event_id < muzero_output->chance_.size(); ++event_id) {
         const Action event(event_id + env_.getPolicySize(), env::Player::kPlayerNone);
