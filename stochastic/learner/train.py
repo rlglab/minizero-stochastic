@@ -221,7 +221,7 @@ def train(model, training_dir, data_loader, start_iter, end_iter):
             add_training_info(training_info, 'loss_value', loss_value.item())
             add_training_info(training_info, 'loss_afterstate_value', loss_afterstate_value.item())
         elif py.get_nn_type_name() == "muzero":
-            network_output = model.network.module.initial_inference(features[:, 0])
+            network_output = model.network(features[:, 0])  # initial inference
             batch_values = network_output['value'].to('cpu').detach().numpy()
             loss_step_policy, loss_step_value, _, _, _, _ = calculate_loss(
                 network_output, label_policy[:, 0], label_value[:, 0], None, None, None, None, loss_scale)
@@ -235,10 +235,10 @@ def train(model, training_dir, data_loader, start_iter, end_iter):
             loss_reward = 0
             loss_event = 0
             for i in range(py.get_muzero_unrolling_step()):
-                event_output = model.network.module.encode_chance_event(features[:, i], action_features[:, i], features[:, i + 1])
+                event_output = model.network(features[:, i], action_features[:, i], features[:, i + 1])  # chance event encoding
                 event_features = event_output["event_code"].view(-1, py.get_nn_chance_event_size(), 1, 1).repeat(1, 1, py.get_nn_hidden_channel_height(), py.get_nn_hidden_channel_width())
-                afterstate_network_output = model.network.module.recurrent_inference_state(network_output["hidden_state"], action_features[:, i])
-                state_network_output = model.network.module.recurrent_inference_afterstate(afterstate_network_output["hidden_afterstate"], event_features)
+                afterstate_network_output = model.network(network_output["hidden_state"], action_features[:, i])  # recurrent inference for afterstate
+                state_network_output = model.network(afterstate_network_output["hidden_afterstate"], event_features)  # recurrent inference for state
                 network_output = {**state_network_output, **afterstate_network_output, **event_output}
                 batch_values = np.concatenate((batch_values, network_output['value'].to('cpu').detach().numpy()), axis=0)
                 label_chance = label_event = event_output["event_code"].detach()

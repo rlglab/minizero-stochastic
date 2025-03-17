@@ -165,14 +165,14 @@ class STMuZeroNetwork(MuZeroNetwork):
     def process_softmax_output(self, tag: str, output: torch.Tensor, softmax: bool):
         return {tag + "_logit": output, tag: torch.softmax(output, dim=1)} if softmax else {tag: output}
 
-    def forward(self, state, action_plane=torch.empty(0)):
+    def forward(self, state, action_plane=torch.empty(0), next_state=torch.empty(0)):
         assert self.action_size != self.chance_event_size  # otherwise, it is unable to distinguish between action_plane and event_plane here
         if action_plane.numel() == 0:
             return self.initial_inference(state)
-        elif action_plane.size(1) == self.action_size:
-            return self.recurrent_inference_state(state, action_plane)
-        elif action_plane.size(1) == self.chance_event_size:
-            return self.recurrent_inference_afterstate(state, action_plane)
+        elif next_state.numel() == 0:
+            return self.recurrent_inference(state, action_plane)
+        else:
+            return self.encode_chance_event(state, action_plane, next_state)
         assert False
 
     def encode_chance_event(self, state, action_plane, next_state):
