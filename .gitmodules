@@ -1,4 +1,4 @@
 [submodule "minizero"]
 	path = minizero
 	url = git@github.com:rlglab/minizero-dev.git
-	branch = puzzle2048
+	branch = main
