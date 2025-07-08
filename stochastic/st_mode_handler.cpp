@@ -18,6 +18,7 @@ void STModeHandler::runSelfPlay()
 
 void STModeHandler::runMuZeroInferenceAnalysis()
 {
+#if PUZZLE2048
     using namespace minizero::env::puzzle2048;
 
     std::shared_ptr<STMuZeroNetwork> network = std::static_pointer_cast<STMuZeroNetwork>(createNetwork(config::nn_file_name, 0));
@@ -71,10 +72,14 @@ void STModeHandler::runMuZeroInferenceAnalysis()
             std::cout << std::endl;
         }
     }
+#else
+    std::cerr << "MuZero inference analysis is only available for Puzzle2048 environment." << std::endl;
+#endif
 }
 
 void STModeHandler::runEnvTest()
 {
+#if PUZZLE2048
     using namespace minizero::env::puzzle2048;
     // auto printFeatures = [](const std::vector<float>& features) {
     //     int count = 0;
@@ -102,6 +107,9 @@ void STModeHandler::runEnvTest()
     EnvironmentLoader env_loader;
     env_loader.loadFromEnvironment(env);
     std::cout << env_loader.toString() << std::endl;
+#else
+    minizero::console::ModeHandler::runEnvTest();
+#endif
 }
 
 } // namespace stochastic
