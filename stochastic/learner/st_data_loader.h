@@ -17,12 +17,24 @@ public:
     std::vector<float> getFeatures(const int pos, minizero::utils::Rotation rotation = minizero::utils::Rotation::kRotationNone) const override;
     std::vector<float> getAfterstateFeatures(const int pos, minizero::utils::Rotation rotation = minizero::utils::Rotation::kRotationNone) const override;
 
-private:
-    std::vector<uint64_t> boards_;
-#if TETRISBLOCKPUZZLE
-    std::vector<std::vector<int>> holding_blocks_;
-    std::vector<std::deque<int>> preview_holding_blocks_;
+    class STEnv {
+    public:
+        void resize(size_t size);
+        void set(size_t pos, const Environment& env);
+        void get(size_t pos, Environment& env) const;
+
+    private:
+#if PUZZLE2048
+        std::vector<minizero::env::puzzle2048::Bitboard> boards_;
+#elif TETRISBLOCKPUZZLE
+        std::vector<minizero::env::tetrisblockpuzzle::Bitboard> boards_;
+        std::vector<std::vector<int>> holding_blocks_;
+        std::vector<std::deque<int>> preview_holding_blocks_;
 #endif
+    };
+
+private:
+    STEnv env_;
 };
 
 class STBatchDataPtr : public minizero::learner::BatchDataPtr {

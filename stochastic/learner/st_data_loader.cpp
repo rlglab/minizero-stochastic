@@ -12,29 +12,50 @@ using namespace minizero::learner;
 using namespace minizero::utils;
 using minizero::env::Player;
 
+void STEnvLoader::STEnv::resize(size_t size)
+{
+#if PUZZLE2048
+    boards_.resize(size);
+#elif TETRISBLOCKPUZZLE
+    boards_.resize(size);
+    holding_blocks_.resize(size);
+    preview_holding_blocks_.resize(size);
+#endif
+}
+
+void STEnvLoader::STEnv::set(size_t pos, const Environment& env)
+{
+#if PUZZLE2048
+    boards_[pos] = env.getBitboard(); // boards_[pos]: the board features BEFORE acting the [pos] action
+#elif TETRISBLOCKPUZZLE
+    boards_[pos] = env.getBitboard(); // boards_[pos]: the board features BEFORE acting the [pos] action
+    holding_blocks_[pos] = env.getHoldingBlocks();
+    preview_holding_blocks_[pos] = env.getPreviewHoldingBlocks();
+#endif
+}
+
+void STEnvLoader::STEnv::get(size_t pos, Environment& env) const
+{
+#if PUZZLE2048
+    const_cast<minizero::env::puzzle2048::Bitboard&>(env.getBitboard()) = boards_[std::min<int>(pos, boards_.size() - 1)];
+#elif TETRISBLOCKPUZZLE
+    const_cast<minizero::env::tetrisblockpuzzle::Bitboard&>(env.getBitboard()) = boards_[std::min<int>(pos, boards_.size() - 1)];
+    const_cast<std::vector<int>&>(env.getHoldingBlocks()) = holding_blocks_[std::min<int>(pos, holding_blocks_.size() - 1)];
+    const_cast<std::deque<int>&>(env.getPreviewHoldingBlocks()) = preview_holding_blocks_[std::min<int>(pos, preview_holding_blocks_.size() - 1)];
+#endif
+}
+
 bool STEnvLoader::loadFromString(const std::string& content)
 {
     if (EnvironmentLoader::loadFromString(content)) {
-        boards_.resize(action_pairs_.size() + 1);
-#if TETRISBLOCKPUZZLE
-        holding_blocks_.resize(action_pairs_.size() + 1);
-        preview_holding_blocks_.resize(action_pairs_.size() + 1);
-#endif
+        env_.resize(action_pairs_.size() + 1);
         Environment env;
         env.reset(getSeed());
         for (int i = 0; i < static_cast<int>(action_pairs_.size()); ++i) {
-            boards_[i] = env.getBitboard(); // boards_[i]: the board features BEFORE acting the [i] action
-#if TETRISBLOCKPUZZLE
-            holding_blocks_[i] = env.getHoldingBlocks();
-            preview_holding_blocks_[i] = env.getPreviewHoldingBlocks();
-#endif
+            env_.set(i, env);
             env.act(action_pairs_[i].first);
         }
-        boards_.back() = env.getBitboard();              // terminal state
-#if TETRISBLOCKPUZZLE
-        holding_blocks_.back() = env.getHoldingBlocks(); // terminal state
-        preview_holding_blocks_.back() = env.getPreviewHoldingBlocks();
-#endif
+        env_.set(action_pairs_.size(), env); // terminal state
         return true;
     }
     return false;
@@ -45,14 +66,7 @@ std::vector<float> STEnvLoader::getFeatures(const int pos, utils::Rotation rotat
     // get the board features BEFORE acting the [pos] action
     Environment env;
     env.reset(getSeed());
-    auto bitboard = env.getBitboard();
-    const_cast<decltype(bitboard)&>(env.getBitboard()) = boards_[std::min<int>(pos, action_pairs_.size())];
-#if TETRISBLOCKPUZZLE
-    auto holding_blocks = env.getHoldingBlocks();
-    auto preview_holding_blocks = env.getPreviewHoldingBlocks();
-    const_cast<decltype(holding_blocks)&>(env.getHoldingBlocks()) = holding_blocks_[std::min<int>(pos, action_pairs_.size())];
-    const_cast<decltype(preview_holding_blocks)&>(env.getPreviewHoldingBlocks()) = preview_holding_blocks_[std::min<int>(pos, action_pairs_.size())];
-#endif
+    env_.get(pos, env);
     return env.getFeatures(rotation);
 }
 
@@ -61,14 +75,7 @@ std::vector<float> STEnvLoader::getAfterstateFeatures(const int pos, utils::Rota
     // get the board features AFTER acting the [pos] action, but BEFORE the chance event
     Environment env;
     env.reset(getSeed());
-    auto bitboard = env.getBitboard();
-    const_cast<decltype(bitboard)&>(env.getBitboard()) = boards_[std::min<int>(pos, action_pairs_.size())];
-#if TETRISBLOCKPUZZLE
-    auto holding_blocks = env.getHoldingBlocks();
-    auto preview_holding_blocks = env.getPreviewHoldingBlocks();
-    const_cast<decltype(holding_blocks)&>(env.getHoldingBlocks()) = holding_blocks_[std::min<int>(pos, action_pairs_.size())];
-    const_cast<decltype(preview_holding_blocks)&>(env.getPreviewHoldingBlocks()) = preview_holding_blocks_[std::min<int>(pos, action_pairs_.size())];
-#endif
+    env_.get(pos, env);
     env.setTurn(Player::kPlayer1);
     if (pos < static_cast<int>(action_pairs_.size())) { env.act(action_pairs_[pos].first, false); }
     return env.getFeatures(rotation);
