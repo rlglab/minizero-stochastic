@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace stochastic {
@@ -59,18 +60,24 @@ void STModeHandler::runMuZeroInferenceAnalysis()
             std::cout << env.toString();
             env.actChanceEvent();
             std::cout << "chance:";
-            std::vector<float> chance = afterstate_output->chance_;
-            std::sort(chance.begin(), chance.end(), std::greater<float>());
-            int event_1st = std::find(afterstate_output->chance_.begin(), afterstate_output->chance_.end(), chance[0]) - afterstate_output->chance_.begin();
-            int event_2nd = std::find(afterstate_output->chance_.begin(), afterstate_output->chance_.end(), chance[1]) - afterstate_output->chance_.begin();
-            std::cout << " (" << Puzzle2048ChanceEvent(env.getChanceEventHistory().back()).toConsoleString() << "; "
-                      << event_1st << ":" << round_value(afterstate_output->chance_[event_1st] * 100) << "% "
-                      << event_2nd << ":" << round_value(afterstate_output->chance_[event_2nd] * 100) << "%)";
+            std::cout << " (" << Puzzle2048ChanceEvent(env.getChanceEventHistory().back()).toConsoleString() << ";";
+            std::vector<std::pair<int, float>> chance; // event ID, probability
+            for (size_t i = 0; i < afterstate_output->chance_.size(); i++) { chance.push_back({static_cast<int>(i), afterstate_output->chance_[i]}); }
+            std::sort(chance.begin(), chance.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+            float acc = 0;
+            for (size_t j = 0; j < chance.size(); j++) {
+                acc += chance[j].second;
+                std::cout << " " << chance[j].first << ":" << round_value(chance[j].second * 100) << "%";
+                if (j >= 2 && acc >= 0.95f) { break; }
+            }
+            std::cout << ")";
             for (size_t i = 0; i < afterstate_output->chance_.size(); i++) { std::cout << " " << filter_value(afterstate_output->chance_[i]); }
             std::cout << std::endl;
             std::cout << "afterstate value: " << afterstate_output->afterstate_value_ << std::endl;
             std::cout << std::endl;
         }
+        std::cout << env.toString();
+        std::cout << "terminal" << std::endl;
     }
 #else
     std::cerr << "MuZero inference analysis is only available for Puzzle2048 environment." << std::endl;
