@@ -166,9 +166,7 @@ void STDataLoaderThread::setAlphaZeroTrainingData(int batch_index)
     std::vector<float> policy = env_loader.getPolicy(pos, rotation);
     std::vector<float> value = env_loader.getValue(pos);
     std::vector<float> afterstate_features = env_loader.getAfterstateFeatures(pos, rotation);
-    std::vector<float> afterstate_value = env_loader.getAfterstateValue(pos);
     features.insert(features.end(), afterstate_features.begin(), afterstate_features.end());
-    value.insert(value.end(), afterstate_value.begin(), afterstate_value.end());
 
     // write data to data_ptr
     getSharedData()->getDataPtr()->loss_scale_[batch_index] = loss_scale;

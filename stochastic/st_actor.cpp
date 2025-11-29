@@ -56,10 +56,10 @@ void STActor::afterNNEvaluation(const std::shared_ptr<NetworkOutput>& network_ou
             std::shared_ptr<STAlphaZeroNetworkOutput> alphazero_output = std::static_pointer_cast<STAlphaZeroNetworkOutput>(network_output);
             if (leaf_node->getNodeType() == NodeType::kDicisionNode) { // action policy from network
                 getMCTS()->expand(leaf_node, calculateAlphaZeroActionPolicy(env_transition, alphazero_output, feature_rotation_));
-                getMCTS()->backup(node_path, alphazero_output->value_, 0);
+                getMCTS()->backup(node_path, alphazero_output->value_, env_transition.getReward());
             } else { // chance event from environment
                 getMCTS()->expand(leaf_node, calculateAlphaZeroChanceEvent(env_transition));
-                getMCTS()->backup(node_path, alphazero_output->afterstate_value_, env_transition.getReward());
+                getMCTS()->backup(node_path, alphazero_output->afterstate_value_, 0);
             }
         } else {
             getMCTS()->backup(node_path, 0, 0);

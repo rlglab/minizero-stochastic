@@ -27,8 +27,8 @@ class MinizeroDadaLoader:
         if py.get_nn_type_name() == "alphazero":
             self.features = np.zeros(py.get_batch_size() * 2 * py.get_nn_num_input_channels() * py.get_nn_input_channel_height() * py.get_nn_input_channel_width(), dtype=np.float32)
             self.action_features = None
-            self.policy = np.zeros(py.get_batch_size() * 1 * py.get_nn_action_size(), dtype=np.float32)
-            self.value = np.zeros(py.get_batch_size() * 2 * py.get_nn_discrete_value_size(), dtype=np.float32)
+            self.policy = np.zeros(py.get_batch_size() * py.get_nn_action_size(), dtype=np.float32)
+            self.value = np.zeros(py.get_batch_size() * py.get_nn_discrete_value_size(), dtype=np.float32)
             self.reward = None
         elif py.get_nn_type_name() == "muzero":
             self.features = np.zeros(py.get_batch_size() * (py.get_muzero_unrolling_step() + 1) * py.get_nn_num_input_channels()
@@ -213,7 +213,7 @@ def train(model, training_dir, data_loader, start_iter, end_iter):
             network_output = {**state_network_output, **afterstate_network_output}
 
             loss_policy, loss_value, _, loss_afterstate_value, _, _ = calculate_loss(
-                network_output, label_policy[:, 0], label_value[:, 0], None, label_value[:, 1], None, None, loss_scale)
+                network_output, label_policy[:, 0], label_value[:, 0], None, label_value[:, 0], None, None, loss_scale)
             loss = loss_policy + py.get_value_loss_scale() * loss_value + py.get_value_loss_scale() * loss_afterstate_value
 
             # record training info
