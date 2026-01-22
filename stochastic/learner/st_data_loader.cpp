@@ -20,6 +20,8 @@ void STEnvLoader::STEnv::resize(size_t size)
     boards_.resize(size);
     holding_blocks_.resize(size);
     preview_holding_blocks_.resize(size);
+#else
+    envs_.resize(size);
 #endif
 }
 
@@ -31,6 +33,14 @@ void STEnvLoader::STEnv::set(size_t pos, const Environment& env)
     boards_[pos] = env.getBitboard(); // boards_[pos]: the board features BEFORE acting the [pos] action
     holding_blocks_[pos] = env.getHoldingBlocks();
     preview_holding_blocks_[pos] = env.getPreviewHoldingBlocks();
+#else
+    minizero::env::StochasticEnv<Action>& st_env = static_cast<minizero::env::StochasticEnv<Action>&>(envs_[pos].env_ = env);
+    envs_[pos].action_count_ = st_env.getActionHistory().size();
+    envs_[pos].event_count_ = st_env.getChanceEventHistory().size();
+    envs_[pos].observation_count_ = st_env.getObservationHistory().size();
+    std::vector<Action>().swap(const_cast<std::vector<Action>&>(st_env.getActionHistory()));
+    std::vector<Action>().swap(const_cast<std::vector<Action>&>(st_env.getChanceEventHistory()));
+    std::vector<std::string>().swap(const_cast<std::vector<std::string>&>(st_env.getObservationHistory()));
 #endif
 }
 
@@ -42,6 +52,12 @@ void STEnvLoader::STEnv::get(size_t pos, Environment& env) const
     const_cast<minizero::env::tetrisblockpuzzle::Bitboard&>(env.getBitboard()) = boards_[std::min<int>(pos, boards_.size() - 1)];
     const_cast<std::vector<int>&>(env.getHoldingBlocks()) = holding_blocks_[std::min<int>(pos, holding_blocks_.size() - 1)];
     const_cast<std::deque<int>&>(env.getPreviewHoldingBlocks()) = preview_holding_blocks_[std::min<int>(pos, preview_holding_blocks_.size() - 1)];
+#else
+    pos = std::min<int>(pos, envs_.size() - 1);
+    minizero::env::StochasticEnv<Action>& st_env = static_cast<minizero::env::StochasticEnv<Action>&>(env = envs_[pos].env_);
+    const_cast<std::vector<Action>&>(st_env.getActionHistory()) = std::vector<Action>(actions_.begin(), actions_.begin() + envs_[pos].action_count_);
+    const_cast<std::vector<Action>&>(st_env.getChanceEventHistory()) = std::vector<Action>(events_.begin(), events_.begin() + envs_[pos].event_count_);
+    const_cast<std::vector<std::string>&>(st_env.getObservationHistory()) = std::vector<std::string>(observations_.begin(), observations_.begin() + envs_[pos].observation_count_);
 #endif
 }
 
@@ -56,6 +72,10 @@ bool STEnvLoader::loadFromString(const std::string& content)
             env.act(action_pairs_[i].first);
         }
         env_.set(action_pairs_.size(), env); // terminal state
+        minizero::env::StochasticEnv<Action>& st_env = static_cast<minizero::env::StochasticEnv<Action>&>(env);
+        env_.actions_ = st_env.getActionHistory();
+        env_.events_ = st_env.getChanceEventHistory();
+        env_.observations_ = st_env.getObservationHistory();
         return true;
     }
     return false;

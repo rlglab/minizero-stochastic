@@ -22,8 +22,16 @@ public:
         void resize(size_t size);
         void set(size_t pos, const Environment& env);
         void get(size_t pos, Environment& env) const;
-
-    private:
+        struct EnvRecord {
+            Environment env_;
+            int action_count_;
+            int event_count_;
+            int observation_count_;
+        };
+        std::vector<EnvRecord> envs_;
+        std::vector<Action> actions_;
+        std::vector<Action> events_;
+        std::vector<std::string> observations_;
 #if PUZZLE2048
         std::vector<minizero::env::puzzle2048::Bitboard> boards_;
 #elif TETRISBLOCKPUZZLE
