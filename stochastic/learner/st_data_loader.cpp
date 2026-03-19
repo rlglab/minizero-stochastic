@@ -12,6 +12,8 @@ using namespace minizero::learner;
 using namespace minizero::utils;
 using minizero::env::Player;
 
+#ifdef STENVLOADER
+
 void STEnvLoader::STEnv::resize(size_t size)
 {
 #if PUZZLE2048
@@ -22,6 +24,9 @@ void STEnvLoader::STEnv::resize(size_t size)
     preview_holding_blocks_.resize(size);
 #else
     envs_.resize(size);
+    std::vector<Action>().swap(actions_);
+    std::vector<Action>().swap(events_);
+    std::vector<std::string>().swap(observations_);
 #endif
 }
 
@@ -38,9 +43,16 @@ void STEnvLoader::STEnv::set(size_t pos, const Environment& env)
     envs_[pos].action_count_ = st_env.getActionHistory().size();
     envs_[pos].event_count_ = st_env.getChanceEventHistory().size();
     envs_[pos].observation_count_ = st_env.getObservationHistory().size();
-    std::vector<Action>().swap(const_cast<std::vector<Action>&>(st_env.getActionHistory()));
-    std::vector<Action>().swap(const_cast<std::vector<Action>&>(st_env.getChanceEventHistory()));
-    std::vector<std::string>().swap(const_cast<std::vector<std::string>&>(st_env.getObservationHistory()));
+    if (pos != envs_.size() - 1) { // clean env's vectors to save memory; they can be recovered from the full history
+        std::vector<Action>().swap(const_cast<std::vector<Action>&>(st_env.getActionHistory()));
+        std::vector<Action>().swap(const_cast<std::vector<Action>&>(st_env.getChanceEventHistory()));
+        std::vector<std::string>().swap(const_cast<std::vector<std::string>&>(st_env.getObservationHistory()));
+    } else { // store the full history
+        assert(actions_.empty() && events_.empty() && observations_.empty());
+        actions_.swap(const_cast<std::vector<Action>&>(st_env.getActionHistory()));
+        events_.swap(const_cast<std::vector<Action>&>(st_env.getChanceEventHistory()));
+        observations_.swap(const_cast<std::vector<std::string>&>(st_env.getObservationHistory()));
+    }
 #endif
 }
 
@@ -72,10 +84,6 @@ bool STEnvLoader::loadFromString(const std::string& content)
             env.act(action_pairs_[i].first);
         }
         env_.set(action_pairs_.size(), env); // terminal state
-        minizero::env::StochasticEnv<Action>& st_env = static_cast<minizero::env::StochasticEnv<Action>&>(env);
-        env_.actions_ = st_env.getActionHistory();
-        env_.events_ = st_env.getChanceEventHistory();
-        env_.observations_ = st_env.getObservationHistory();
         return true;
     }
     return false;
@@ -100,6 +108,8 @@ std::vector<float> STEnvLoader::getAfterstateFeatures(const int pos, utils::Rota
     if (pos < static_cast<int>(action_pairs_.size())) { env.act(action_pairs_[pos].first, false); }
     return env.getFeatures(rotation);
 }
+
+#endif
 
 STReplayBuffer::STReplayBuffer()
 {

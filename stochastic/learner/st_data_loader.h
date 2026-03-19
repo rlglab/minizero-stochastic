@@ -10,6 +10,10 @@
 
 namespace stochastic {
 
+#if defined(PUZZLE2048) || defined(TETRISBLOCKPUZZLE)
+// only use STEnvLoader for long trajectory games to optimize the board storage
+#define STENVLOADER
+
 class STEnvLoader : public EnvironmentLoader {
 public:
     STEnvLoader() : EnvironmentLoader() {}
@@ -17,11 +21,19 @@ public:
     std::vector<float> getFeatures(const int pos, minizero::utils::Rotation rotation = minizero::utils::Rotation::kRotationNone) const override;
     std::vector<float> getAfterstateFeatures(const int pos, minizero::utils::Rotation rotation = minizero::utils::Rotation::kRotationNone) const override;
 
+private:
     class STEnv {
     public:
         void resize(size_t size);
         void set(size_t pos, const Environment& env);
         void get(size_t pos, Environment& env) const;
+#if PUZZLE2048
+        std::vector<minizero::env::puzzle2048::Bitboard> boards_;
+#elif TETRISBLOCKPUZZLE
+        std::vector<minizero::env::tetrisblockpuzzle::Bitboard> boards_;
+        std::vector<std::vector<int>> holding_blocks_;
+        std::vector<std::deque<int>> preview_holding_blocks_;
+#else
         struct EnvRecord {
             Environment env_;
             int action_count_;
@@ -32,18 +44,15 @@ public:
         std::vector<Action> actions_;
         std::vector<Action> events_;
         std::vector<std::string> observations_;
-#if PUZZLE2048
-        std::vector<minizero::env::puzzle2048::Bitboard> boards_;
-#elif TETRISBLOCKPUZZLE
-        std::vector<minizero::env::tetrisblockpuzzle::Bitboard> boards_;
-        std::vector<std::vector<int>> holding_blocks_;
-        std::vector<std::deque<int>> preview_holding_blocks_;
 #endif
     };
 
-private:
     STEnv env_;
 };
+
+#else
+typedef EnvironmentLoader STEnvLoader;
+#endif
 
 class STBatchDataPtr : public minizero::learner::BatchDataPtr {
 public:
