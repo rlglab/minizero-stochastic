@@ -178,5 +178,5 @@ class STMuZeroNetwork(MuZeroNetwork):
     def encode_chance_event(self, state, action_plane, next_state):
         assert state.size(2) == action_plane.size(2) and state.size(3) == action_plane.size(3)  # the size of state and action_plane should be the same
         event_logit = self.chance_event_encoder_network(state, action_plane, next_state)
-        event = torch.nn.functional.gumbel_softmax(event_logit, tau=1.0, dim=1, hard=True)
+        event = torch.nn.functional.gumbel_softmax(event_logit, tau=0.1, dim=1, hard=True)
         return {"event_logit": event_logit, "event": event}

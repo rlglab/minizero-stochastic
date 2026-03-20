@@ -69,11 +69,12 @@ void STActor::afterNNEvaluation(const std::shared_ptr<NetworkOutput>& network_ou
         if (leaf_node->getNodeType() == NodeType::kDicisionNode) { // action policy from representation network or dynamics network
             getMCTS()->expand(leaf_node, calculateMuZeroActionPolicy(leaf_node, muzero_output));
             getMCTS()->backup(node_path, muzero_output->value_, muzero_output->reward_);
+            leaf_node->setHiddenStateDataIndex(getMCTS()->getTreeHiddenStateData().store(HiddenStateData(muzero_output->hidden_state_)));
         } else { // chance event districution from afterstate_dynamics network
             getMCTS()->expand(leaf_node, calculateMuZeroChanceEvent(leaf_node, muzero_output));
             getMCTS()->backup(node_path, muzero_output->afterstate_value_, 0);
+            leaf_node->setHiddenStateDataIndex(getMCTS()->getTreeHiddenStateData().store(HiddenStateData(muzero_output->hidden_afterstate_)));
         }
-        leaf_node->setHiddenStateDataIndex(getMCTS()->getTreeHiddenStateData().store(HiddenStateData(muzero_output->hidden_state_)));
     } else {
         assert(false);
     }

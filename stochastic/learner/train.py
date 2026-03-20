@@ -147,7 +147,6 @@ def calculate_loss(network_output, label_policy, label_value, label_chance, labe
     # chance
     loss_chance = 0
     if "chance_logit" in network_output:
-        # loss_chance = -((label_chance * nn.functional.log_softmax(network_output["chance_logit"], dim=1)).sum(dim=1) * loss_scale).mean()
         loss_chance = (nn.functional.cross_entropy(network_output["chance_logit"], label_chance.argmax(dim=1), reduction='none') * loss_scale).mean()
 
     # afterstate value
@@ -165,7 +164,7 @@ def calculate_loss(network_output, label_policy, label_value, label_chance, labe
     # event
     loss_event = 0
     if label_event is not None and "event_logit" in network_output:
-        loss_event = (nn.functional.mse_loss(nn.functional.softmax(network_output["event_logit"], dim=1), label_event, reduction='none').mean(dim=1) * loss_scale).mean()
+        loss_event = (nn.functional.mse_loss(nn.functional.softmax(network_output["event_logit"], dim=1), label_event, reduction='none').sum(dim=1) * loss_scale).mean()
 
     return loss_policy, loss_value, loss_chance, loss_afterstate_value, loss_reward, loss_event
 
@@ -237,12 +236,12 @@ def train(model, training_dir, data_loader, start_iter, end_iter):
             loss_event = 0
             for i in range(py.get_muzero_unrolling_step()):
                 event_output = model.network(features[:, i], action_features[:, i], features[:, i + 1])  # chance event encoding
-                event_features = event_output["event"].view(-1, py.get_nn_chance_event_size(), 1, 1).repeat(1, 1, py.get_nn_hidden_channel_height(), py.get_nn_hidden_channel_width())
+                event_features = event_output["event"].view(-1, py.get_nn_chance_event_size(), 1, 1).expand(-1, -1, py.get_nn_hidden_channel_height(), py.get_nn_hidden_channel_width())
                 afterstate_network_output = model.network(network_output["hidden_state"], action_features[:, i])  # recurrent inference for afterstate
                 state_network_output = model.network(afterstate_network_output["hidden_afterstate"], event_features)  # recurrent inference for state
                 network_output = {**state_network_output, **afterstate_network_output, **event_output}
                 batch_values = np.concatenate((batch_values, network_output['value'].to('cpu').detach().numpy()), axis=0)
-                label_chance = label_event = event_output["event"].detach()
+                label_chance = label_event = network_output["event"].detach()
                 loss_step_policy, loss_step_value, loss_step_chance, loss_step_afterstate_value, loss_step_reward, loss_step_event = calculate_loss(
                     network_output, label_policy[:, i + 1], label_value[:, i + 1], label_chance, label_value[:, i], label_reward[:, i], label_event, loss_scale)
                 add_training_info(training_info, f'loss_policy_{i+1}', loss_step_policy.item() / py.get_muzero_unrolling_step())
@@ -262,6 +261,7 @@ def train(model, training_dir, data_loader, start_iter, end_iter):
                 loss_reward += loss_step_reward / py.get_muzero_unrolling_step()
                 loss_event += loss_step_event / py.get_muzero_unrolling_step()
                 network_output["hidden_state"].register_hook(lambda grad: grad / 2)
+                network_output["hidden_afterstate"].register_hook(lambda grad: grad / 2)
             if py.use_per():
                 data_loader.update_priority(sampled_index, batch_values)
             loss = loss_policy + py.get_value_loss_scale() * loss_value + loss_chance + py.get_value_loss_scale() * loss_afterstate_value + loss_reward + py.get_event_loss_scale() * loss_event
