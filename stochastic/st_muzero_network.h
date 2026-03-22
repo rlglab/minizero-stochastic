@@ -121,7 +121,7 @@ public:
 
     inline std::vector<std::shared_ptr<minizero::network::NetworkOutput>> recurrentInference()
     {
-        assert(recurrent_input_batch_size_ > 0);
+        assert(recurrent_input_batch_size_ > 0 && recurrent_input_batch_size_ == static_cast<int>(recurrent_state_input_batch_id_.size() + recurrent_afterstate_input_batch_id_.size()));
         std::vector<std::shared_ptr<minizero::network::NetworkOutput>> outputs(recurrent_input_batch_size_);
         if (recurrent_state_input_batch_id_.size()) {
             auto state_outputs = forward("recurrent_inference_state",
@@ -185,6 +185,7 @@ protected:
             assert(chance_output.numel() == batch_size * getChanceEventSize());
             assert(chance_logits_output.numel() == batch_size * getChanceEventSize());
             assert(afterstate_value_output.numel() == batch_size * ((getNetworkTypeName() == "muzero_atari" || getDiscreteValueSize() > 1) ? getDiscreteValueSize() : 1));
+            assert(!forward_result.contains("reward") || (forward_result.contains("reward") && reward_output.numel() == batch_size * getDiscreteValueSize()));
             assert(hidden_afterstate_output.numel() == batch_size * getNumHiddenChannels() * getHiddenChannelHeight() * getHiddenChannelWidth());
         } else {
             assert(false);
@@ -237,6 +238,10 @@ protected:
                                                                                       afterstate_value_output.data_ptr<float>() + (i + 1) * discrete_value_size);
                 } else {
                     muzero_network_output->afterstate_value_ = afterstate_value_output[i].item<float>();
+                }
+                if (forward_result.contains("reward")) {
+                    muzero_network_output->reward_ = calculateDiscreteValue(reward_output.data_ptr<float>() + i * discrete_value_size,
+                                                                            reward_output.data_ptr<float>() + (i + 1) * discrete_value_size);
                 }
             }
         }
