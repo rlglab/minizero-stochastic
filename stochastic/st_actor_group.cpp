@@ -22,11 +22,8 @@ void STSlaveThread::doGPUJob()
         if (az_network->getBatchSize() > 0) { getSharedData()->network_outputs_[id_] = az_network->forward(); }
     } else if (network->getNetworkTypeName() == "muzero" || network->getNetworkTypeName() == "muzero_atari") {
         std::shared_ptr<STMuZeroNetwork> mz_network = std::static_pointer_cast<STMuZeroNetwork>(network);
-        if (mz_network->getInitialInputBatchSize() > 0) {
-            getSharedData()->network_outputs_[id_] = mz_network->initialInference();
-        } else if (mz_network->getRecurrentInputBatchSize() > 0) {
-            getSharedData()->network_outputs_[id_] = mz_network->recurrentInference();
-        }
+        if (mz_network->getInitialInputBatchSize() > 0) { getSharedData()->network_outputs_[id_] = mz_network->initialInference(); }
+        if (mz_network->getRecurrentInputBatchSize() > 0) { getSharedData()->network_outputs_[id_] = mz_network->recurrentInference(); }
     }
 }
 
@@ -49,8 +46,7 @@ void STActorGroup::handleCommand(const std::string& command_prefix, const std::s
 void STActorGroup::createActors()
 {
     assert(getSharedData()->networks_.size() > 0);
-    std::shared_ptr<Network>& network = getSharedData()->networks_[0];
-    uint64_t tree_node_size = static_cast<uint64_t>(config::actor_num_simulation + 1) * std::max(network->getActionSize(), Environment().getChanceEventSize());
+    uint64_t tree_node_size = static_cast<uint64_t>(config::actor_num_simulation + 1) * std::max(Environment().getPolicySize(), Environment().getChanceEventSize());
     for (int i = 0; i < config::zero_num_parallel_games; ++i) {
         getSharedData()->actors_.emplace_back(std::make_shared<STActor>(tree_node_size));
         getSharedData()->actors_.back()->setNetwork(getSharedData()->networks_[i % getSharedData()->networks_.size()]);

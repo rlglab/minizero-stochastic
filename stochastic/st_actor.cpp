@@ -29,16 +29,16 @@ void STActor::beforeNNEvaluation()
         const std::vector<MCTSNode*>& node_path = mcts_search_data_.node_path_;
         STMCTSNode* leaf_node = static_cast<STMCTSNode*>(node_path.back());
         if (getMCTS()->getNumSimulation() == 0) { // initial inference for root node
-            assert(leaf_node->getNodeType() == NodeType::kDicisionNode);
+            assert(leaf_node->getNodeType() == NodeType::kDicisionNode); // by representation network
             nn_evaluation_batch_id_ = muzero_network_->pushBackInitialData(env_.getFeatures());
-        } else { // for non-root nodes
+        } else { // recurrent inference for non-root nodes
             STMCTSNode* parent_node = static_cast<STMCTSNode*>(node_path[node_path.size() - 2]);
             assert(parent_node && parent_node->getHiddenStateDataIndex() != -1);
             const std::vector<float>& hidden_state = getMCTS()->getTreeHiddenStateData().getData(parent_node->getHiddenStateDataIndex()).hidden_state_;
-            if (parent_node->getNodeType() == NodeType::kDicisionNode) { // run recurrent_inference by afterstate_dynamics
-                nn_evaluation_batch_id_ = muzero_network_->pushBackRecurrentStateData(hidden_state, env_.getActionFeatures(leaf_node->getAction()));
-            } else { // run recurrent_inference by dynamics
-                nn_evaluation_batch_id_ = muzero_network_->pushBackRecurrentAfterstateData(hidden_state, env_.getChanceEventFeatures(leaf_node->getAction()));
+            if (leaf_node->getNodeType() == NodeType::kDicisionNode) { // by dynamics network
+                nn_evaluation_batch_id_ = muzero_network_->pushBackRecurrentData(hidden_state /* afterstate */, env_.getChanceEventFeatures(leaf_node->getAction()));
+            } else { // by afterstate_dynamics network
+                nn_evaluation_batch_id_ = muzero_network_->pushBackRecurrentData(hidden_state, env_.getActionFeatures(leaf_node->getAction()));
             }
         }
     } else {

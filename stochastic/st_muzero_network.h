@@ -67,6 +67,12 @@ public:
 
     int pushBackRecurrentData(std::vector<float> features, std::vector<float> actions)
     {
+        assert(getNumActionFeatureChannels() != getNumChanceEventFeatureChannels());
+        if (static_cast<int>(actions.size()) == getNumActionFeatureChannels() * getHiddenChannelHeight() * getHiddenChannelWidth()) {
+            return pushBackRecurrentStateData(features, actions);
+        } else if (static_cast<int>(actions.size()) == getNumChanceEventFeatureChannels() * getHiddenChannelHeight() * getHiddenChannelWidth()) {
+            return pushBackRecurrentAfterstateData(features, actions);
+        }
         assert(false);
         return -1;
     }
