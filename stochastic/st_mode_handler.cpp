@@ -19,9 +19,6 @@ void STModeHandler::runSelfPlay()
 
 void STModeHandler::runMuZeroInferenceAnalysis()
 {
-#if PUZZLE2048
-    using namespace minizero::env::puzzle2048;
-
     std::shared_ptr<STMuZeroNetwork> network = std::static_pointer_cast<STMuZeroNetwork>(createNetwork(config::nn_file_name, 0));
     uint64_t tree_node_size = static_cast<uint64_t>(config::actor_num_simulation + 1) * std::max(network->getActionSize(), Environment().getChanceEventSize());
     std::shared_ptr<STActor> actor_ = std::make_shared<STActor>(tree_node_size);
@@ -50,8 +47,7 @@ void STModeHandler::runMuZeroInferenceAnalysis()
             env.act(action, false);
             std::cout << "policy:";
             int best = std::max_element(state_output->policy_.begin(), state_output->policy_.end()) - state_output->policy_.begin();
-            std::cout << " (" << action.toConsoleString() << "; " << best << ":" << round_value(state_output->policy_[best] * 100) << "%"
-                      << ")";
+            std::cout << " (" << action.toConsoleString() << "; " << best << ":" << round_value(state_output->policy_[best] * 100) << "%)";
             for (size_t i = 0; i < state_output->policy_.size(); i++) { std::printf(" %.4f", filter_value(state_output->policy_[i])); }
             std::cout << std::endl;
             std::cout << "value: " << state_output->value_ << std::endl;
@@ -60,7 +56,7 @@ void STModeHandler::runMuZeroInferenceAnalysis()
             std::cout << env.toString();
             env.actChanceEvent();
             std::cout << "chance:";
-            std::cout << " (" << Puzzle2048ChanceEvent(env.getChanceEventHistory().back()).toConsoleString() << ";";
+            std::cout << " (" << env.getChanceEventHistory().back().toConsoleString() << ";";
             std::vector<std::pair<int, float>> chance; // event ID, probability
             for (size_t i = 0; i < afterstate_output->chance_.size(); i++) { chance.push_back({static_cast<int>(i), afterstate_output->chance_[i]}); }
             std::sort(chance.begin(), chance.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
@@ -79,44 +75,11 @@ void STModeHandler::runMuZeroInferenceAnalysis()
         std::cout << env.toString();
         std::cout << "terminal" << std::endl;
     }
-#else
-    std::cerr << "MuZero inference analysis is only available for Puzzle2048 environment." << std::endl;
-#endif
 }
 
 void STModeHandler::runEnvTest()
 {
-#if PUZZLE2048
-    using namespace minizero::env::puzzle2048;
-    // auto printFeatures = [](const std::vector<float>& features) {
-    //     int count = 0;
-    //     for (float f : features) {
-    //         std::cout << f << ' ';
-    //         if (++count % 16 == 0) { std::cout << std::endl; }
-    //     }
-    // };
-
-    Environment env;
-    env.reset();
-    while (!env.isTerminal()) {
-        std::vector<Action> legal_actions = env.getLegalActions();
-        int action = utils::Random::randInt() % legal_actions.size();
-        std::cout << env.toString() << legal_actions[action].toConsoleString() << std::endl;
-        env.act(legal_actions[action], false);
-        // printFeatures(env.getActionFeatures(legal_actions[action]));
-        std::cout << env.toString();
-        env.actChanceEvent();
-        std::cout << Puzzle2048ChanceEvent(env.getChanceEventHistory().back()).toConsoleString() << std::endl;
-        // printFeatures(env.getChanceEventFeatures(env.getChanceEventHistory().back()));
-    }
-    std::cout << env.toString() << std::endl;
-
-    EnvironmentLoader env_loader;
-    env_loader.loadFromEnvironment(env);
-    std::cout << env_loader.toString() << std::endl;
-#else
     minizero::console::ModeHandler::runEnvTest();
-#endif
 }
 
 } // namespace stochastic
