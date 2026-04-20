@@ -3,6 +3,8 @@
 #include "st_muzero_network.h"
 #include <algorithm>
 #include <memory>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace stochastic {
@@ -10,6 +12,12 @@ namespace stochastic {
 using namespace minizero;
 using namespace minizero::actor;
 using namespace minizero::network;
+
+void STActor::reset()
+{
+    ZeroActor::reset();
+    game_index_++;
+}
 
 void STActor::resetSearch()
 {
@@ -88,6 +96,13 @@ void STActor::setNetwork(const std::shared_ptr<minizero::network::Network>& netw
     ZeroActor::setNetwork(network);
     alphazero_network_ = std::static_pointer_cast<STAlphaZeroNetwork>(ZeroActor::alphazero_network_);
     muzero_network_ = std::static_pointer_cast<STMuZeroNetwork>(ZeroActor::muzero_network_);
+}
+
+std::string STActor::getRecord(const std::unordered_map<std::string, std::string>& tags) const
+{
+    std::unordered_map<std::string, std::string> extended_tags = tags;
+    extended_tags["IDX"] = std::to_string(game_index_);
+    return ZeroActor::getRecord(extended_tags);
 }
 
 std::vector<MCTS::ActionCandidate> STActor::calculateAlphaZeroChanceEvent(const Environment& env_transition)

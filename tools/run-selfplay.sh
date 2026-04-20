@@ -11,12 +11,6 @@ Usage: $0 GAME_TYPE NN_FILE_NAME CONF_FILE OUTPUT_DIR NUM_GAMES [OPTIONS]
 USAGE
 }
 
-if [[ ! $container ]] && [[ ! $SCRIPT ]]; then # workaround for the issue caused by exec -it
-    export SCRIPT="$0 $@"
-    script -q -c "$SCRIPT" /dev/null
-    exit $?
-fi
-
 colorize() { cat; }
 log() { echo "${@:2}" | colorize $1 >&2; }
 
@@ -66,15 +60,6 @@ nn_file_name=$1; shift
 conf_file=$1; shift
 eval_dir=$1; shift
 zero_num_evaluation_games=$1; shift
-
-executable=build/${game}/stochastic_${game}
-[ -e $executable ] || { log ERR "Failed to find the executable for $game (no such file)"; exit 1; }
-[ -e $nn_file_name ] || { log ERR "Failed to find the neural network file: $nn_file_name"; exit 1; }
-[ -e $conf_file ] || { log ERR "Failed to find the config file: $conf_file"; exit 1; }
-mkdir $eval_dir || { log ERR "Failed to create evaluation directory: $eval_dir"; exit 1; }
-mkdir $eval_dir/sgf || { log ERR "Failed to create evaluation directory: $eval_dir/sgf"; exit 1; }
-log INFO "Evaluation folder: $eval_dir"
-
 # parse optional arguments
 while [[ $1 ]]; do
     case "$1" in
@@ -89,101 +74,72 @@ while [[ $1 ]]; do
     shift
 done
 
+# validate arguments
+executable=build/${game}/stochastic_${game}
+sgf_file=${eval_dir}/evaluation.sgf
+[ -e $executable ] || { log ERR "Failed to find the executable for $game (no such file)"; exit 1; }
+[ -e $nn_file_name ] || { log ERR "Failed to find the neural network file: $nn_file_name"; exit 1; }
+[ -e $conf_file ] || { log ERR "Failed to find the config file: $conf_file"; exit 1; }
+mkdir -p $eval_dir || { log ERR "Failed to create evaluation directory: $eval_dir"; exit 1; }
+log INFO "Evaluation folder: $eval_dir"
+if [[ -e $sgf_file ]]; then
+    log WARN "SGF file $sgf_file ($(wc -l < $sgf_file) records) already exists!"
+    read -n1 -p "Reset? [Y/n] " option
+    [[ $option ]] && echo >&2
+    [[ ${option,,} == n ]] && exit 0
+    rm $sgf_file || { log ERR "Failed to reset the SGF file: $sgf_file"; exit 1; }
+fi
+touch $sgf_file || { log ERR "Failed to create SGF file: $sgf_file"; exit 1; }
 zero_num_threads=${num_threads:-16}
 zero_num_parallel_games=${batch_size:-100}
 zero_num_evaluation_games=${zero_num_evaluation_games:-100}
+zero_actor_intermediate_sequence_length=${zero_actor_intermediate_sequence_length:-0}
+if (( zero_num_evaluation_games % zero_num_parallel_games != 0 )); then
+    zero_num_parallel_games=1
+    log WARN "zero_num_parallel_games reset to 1 since it should be a divisor of zero_num_evaluation_games"
+fi
 zero_server_port=${zero_server_port:-$((RANDOM % 10000 + 10000))}
-conf_str+=${conf_str:+:}nn_file_name=$nn_file_name:program_auto_seed=true:zero_num_threads=$zero_num_threads:zero_num_parallel_games=$zero_num_parallel_games:zero_num_evaluation_games=$zero_num_evaluation_games:zero_server_port=$zero_server_port
+conf_str+=${conf_str:+:}nn_file_name=$nn_file_name:program_auto_seed=true:zero_num_threads=$zero_num_threads:zero_num_parallel_games=$zero_num_parallel_games:zero_actor_intermediate_sequence_length=$zero_actor_intermediate_sequence_length:zero_server_port=$zero_server_port
 export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-$(nvidia-smi --query-gpu=index --format=csv,noheader | xargs | tr ' ' ',')}
 
-# check container
-container_tool=$(basename $(which podman || which docker) 2>/dev/null)
-if [[ $container_tool ]] && [[ ! $container ]]; then
-    log INFO "Start a container for launching the program ..."
-    container=$(scripts/start-container.sh --name $session_name -d | tail -n1)
-    if [[ ! $container == $($container_tool ps -n 1 -q)* ]]; then
-        unset container
-        log ERR "Failed to start container"
-        exit 1
-    fi
-    log INFO "Container: $container"
-    launch="$container_tool exec -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES -it $container"
-
-    cleanup() {
-        rm .$session_name.* 2>/dev/null
-
-        kill $(jobs -p) ${!PID[@]} 2>/dev/null
-        if ! $container_tool kill $container >/dev/null; then
-            log WARN "Failed to terminate the container: $container"
-        # else
-            # log INFO "Container terminated: $container"
-        fi
-    }
-else
-    if [[ $container == podman || $container == docker ]]; then
-        log INFO "Already running inside the container, will launch the program directly"
-    else
-        log WARN "Container tool unavailable, will launch the program directly"
-    fi
-    unset launch
-
-    cleanup() {
-        rm .$session_name.* 2>/dev/null
-
-        declare -A PPID_
-        while read -r pid ppid; do
-            PPID_[$ppid]+="$pid "
-        done <<< $(ps -o "%p %P" --no-headers)
-
-        local pids=(${PPID_[$$]})
-        while [[ $pids ]]; do
-            echo $pids
-            pids=(${pids[@]:1} ${PPID_[$pids]})
-        done | xargs kill 2>/dev/null
-    }
-fi
-trap 'exit 127' INT TERM
-trap 'code=$?; cleanup >/dev/null; exit $code' EXIT
-trap - SIGUSR1
-
-watchdog() {
-    while IFS= read -r line; do
-        [[ $line =~ $1 ]] && kill -SIGUSR1 $$
-    done
-}
-
-declare -A PID
-
 # launch zero server
-{
-    $launch $executable -conf_file $conf_file -conf_str ${conf_str}:zero_training_directory=$eval_dir:zero_start_iteration=1:zero_end_iteration=1000000 -gen ${eval_dir}/evaluation.cfg 2>/dev/null
-    $launch $executable -conf_file ${eval_dir}/evaluation.cfg -mode zero_server
-} 2>&1 | tee >(watchdog "Worker Disconnection|^Failed to|Segmentation fault|Killed|Aborted|^[A-Za-z.]+Error") | colorize OUT_TRAIN &
-PID[$!]=server
-sleep 5
-if ! ps -p $! >/dev/null; then
-    log ERR "Failed to start zero server"
+echo y | {
+    $executable -conf_file $conf_file -conf_str ${conf_str}:zero_training_directory=$eval_dir -gen ${eval_dir}/evaluation.cfg 2>/dev/null
+}
+if [[ ! -e ${eval_dir}/evaluation.cfg ]]; then
+    log ERR "Failed to generate evaluation configuration file: ${eval_dir}/evaluation.cfg"
     exit 1
 fi
 
 # launch sp worker
-{
-    $launch scripts/zero-worker.sh $game $(hostname) $zero_server_port sp -b $zero_num_parallel_games -c $zero_num_threads -g ${CUDA_VISIBLE_DEVICES//,/} -conf_str $conf_str
-} 2>&1 | tee ${eval_dir}/sp.log | tee >(watchdog "^Failed to|Segmentation fault|Killed|Aborted|^[A-Za-z.]+Error") >/dev/null & # | colorize OUT_TRAIN_SP &
-PID[$!]=sp
-sleep 1
-if ! ps -p $! >/dev/null; then
-    log ERR "Failed to start sp worker"
-    exit 1
-fi
-
-# wait for the evaluation to finish
-trap 'eval "log() { echo -en \"\r\" >&2; $(type log | tail -n+3); echo -en \"\r\" >&2; }"' SIGUSR1 # workaround for exec -it issue
-wait -n
-ls $eval_dir/sgf/*.sgf | sort -V | xargs cat > ${eval_dir}/evaluation.sgf
-if [[ $(wc -l < ${eval_dir}/evaluation.sgf) == $zero_num_evaluation_games ]]; then
-    log g "Evaluation successfully completed!"
-    rm -r $eval_dir/sgf
+log INFO "Generating $((zero_num_evaluation_games - $(wc -l < $sgf_file))) self-play games ..."
+coproc SELFPLAY {
+    $executable -mode sp -conf_file ${eval_dir}/evaluation.cfg 2>${eval_dir}/sp.log
+}
+echo start >&${SELFPLAY[1]}
+while ps -p $SELFPLAY_PID >/dev/null && IFS= read -r selfplay <&${SELFPLAY[0]}; do
+    if (( $(wc -l < $sgf_file) < $zero_num_evaluation_games )); then
+        [[ $selfplay =~ ^.+IDX\[([0-9]+)\].+#$ ]]
+        idx=${BASH_REMATCH[1]:--1}
+        if (( idx >= 1 && idx <= zero_num_evaluation_games / zero_num_parallel_games )); then
+            echo $selfplay | sed -E "s/^.+\(/(/" >> $sgf_file
+            [[ $selfplay =~ RE\[([^]]+)\] ]]
+            log w "${eval_dir}: ${BASH_REMATCH[1]:-N/A} (#$(wc -l < $sgf_file)/$zero_num_evaluation_games)"
+        fi
+    else
+        echo quit >&${SELFPLAY[1]}
+    fi
+done
+# check the result
+if [[ $(wc -l < $sgf_file) == $zero_num_evaluation_games ]]; then
+    returns=$(grep -Eo "RE\[[^]]+\]" $sgf_file | tr -d "RE[]")
+    result=$(echo "$returns" | awk '{sum+=$1} END {if (NR > 0) print sum/NR; else print "N/A"}')
+    if [[ $result != "N/A" ]]; then
+        log W "${eval_dir}: $result"
+        log g "Evaluation successfully completed!"
+    else
+        log WARN "Evaluation completed but failed to parse returns!"
+    fi
     exit 0
 else
     log ERR "Evaluation incomplete!"
